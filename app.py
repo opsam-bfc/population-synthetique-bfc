@@ -9,6 +9,7 @@ from layout.navbar import create_navbar
 app = dash.Dash(
     __name__,
     use_pages=True,
+    pages_folder="dash_pages",
     external_stylesheets=[
         dbc.themes.FLATLY,
         dbc.icons.BOOTSTRAP,

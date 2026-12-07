@@ -1,14 +1,14 @@
 """Point d'entree Streamlit Community Cloud.
 
-L'appli locale reste Dash (`python app.py`). Ce fichier reprend les
-quatre onglets pour `streamlit run streamlit_app.py`.
+Les graphiques NO2 sont ceux de assets/exposition_no2.js, les memes
+que l'appli Dash locale. Les pages Dash vivent dans dash_pages/.
 """
 
 import json
+from pathlib import Path
 
 import plotly.express as px
 import streamlit as st
-from streamlit_echarts import st_echarts
 
 from config import DEPARTEMENTS, DEPARTEMENTS_NOMS, MAP_CENTER, VARIABLES_CARTO
 from services.data_loader import (
@@ -17,8 +17,18 @@ from services.data_loader import (
     load_iris_stats,
     load_validation,
 )
-from services.exposition_no2 import SEUILS, synthese
+from services.exposition_no2 import (
+    ANNEE,
+    COUCHE,
+    SEUIL_UE_2030,
+    SEUILS,
+    synthese,
+)
 from services.geo_utils import compute_quantile_breaks
+
+_JS_EXPO = (
+    Path(__file__).parent / "assets" / "exposition_no2.js"
+).read_text(encoding="utf-8")
 
 st.set_page_config(
     page_title="Population synthetique BFC",
@@ -34,6 +44,13 @@ def _contours_4326():
     return gdf
 
 
+@st.cache_data(show_spinner=False)
+def _communes_4326():
+    base = _contours_4326().copy()
+    base["code_commune"] = base["CODE_IRIS"].astype(str).str[:5]
+    return base.dissolve(by="code_commune", as_index=False)
+
+
 def _variables():
     choix = {}
     for groupe in VARIABLES_CARTO.values():
@@ -41,137 +58,107 @@ def _variables():
     return choix
 
 
-def _indice(lignes, clef):
-    valeurs = [ligne[clef] for ligne in lignes]
-    plafond = max(valeurs) if valeurs else 0
-    if plafond <= 0:
-        return [0 for _ in valeurs]
-    return [round(100 * valeur / plafond, 1) for valeur in valeurs]
+def _choroplethe(table, geojson, jointure):
+    arguments = dict(
+        geojson=geojson,
+        locations=jointure,
+        featureidkey=f"properties.{jointure}",
+        color="value",
+        color_continuous_scale="YlGnBu",
+        zoom=6.2,
+        center={"lat": MAP_CENTER[0], "lon": MAP_CENTER[1]},
+        opacity=0.7,
+    )
+    if hasattr(px, "choropleth_map"):
+        return px.choropleth_map(
+            table, map_style="carto-positron", **arguments
+        )
+    return px.choropleth_mapbox(
+        table, mapbox_style="carto-positron", **arguments
+    )
 
 
-def _barres(lignes, titre):
-    etiquettes = [
-        f"{ligne['label']}  {ligne['n_expose']} / {ligne['n_region']}"
-        for ligne in lignes
-    ]
-    return {
-        "title": {
-            "text": titre,
-            "subtext": "Exposes dans la classe / effectif de la classe",
-        },
-        "legend": {"top": 48},
-        "grid": {"left": 16, "right": 24, "top": 78, "bottom": 24,
-                 "containLabel": True},
-        "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
-        "xAxis": {"type": "value", "min": 0},
-        "yAxis": {
-            "type": "category",
-            "inverse": True,
-            "data": etiquettes,
-            "axisLabel": {"width": 220, "overflow": "break"},
-        },
-        "series": [
-            {
-                "name": "Exposes de la classe",
-                "type": "bar",
-                "stack": "classe",
-                "data": [ligne["n_expose"] for ligne in lignes],
-                "itemStyle": {"color": "#F58518"},
-            },
-            {
-                "name": "Reste de la classe",
-                "type": "bar",
-                "stack": "classe",
-                "data": [
-                    max(ligne["n_region"] - ligne["n_expose"], 0)
-                    for ligne in lignes
-                ],
-                "itemStyle": {"color": "#4C78A8"},
-            },
-        ],
-    }
-
-
-def _radar(lignes, titre):
-    return {
-        "title": {
-            "text": titre,
-            "subtext": "100 = la plus grande classe de chaque courbe",
-        },
-        "legend": {"top": 48},
-        "radar": {
-            "indicator": [
-                {"name": ligne["label"].replace(" · ", "\n"), "max": 100}
-                for ligne in lignes
-            ],
-            "radius": "58%",
-            "center": ["50%", "58%"],
-            "splitArea": {"areaStyle": {"color": ["#ffffff", "#f4f6f8"]}},
-            "axisLine": {"lineStyle": {"color": "#d0d5dd"}},
-            "splitLine": {"lineStyle": {"color": "#d0d5dd"}},
-        },
-        "series": [
-            {
-                "type": "radar",
-                "data": [
-                    {
-                        "name": "Population de la classe",
-                        "value": _indice(lignes, "n_region"),
-                        "itemStyle": {"color": "#4C78A8"},
-                        "lineStyle": {"color": "#4C78A8"},
-                        "areaStyle": {"color": "rgba(76,120,168,0.12)"},
-                    },
-                    {
-                        "name": "Exposes de la classe",
-                        "value": _indice(lignes, "n_expose"),
-                        "itemStyle": {"color": "#F58518"},
-                        "lineStyle": {
-                            "color": "#F58518",
-                            "type": "dashed",
-                        },
-                        "areaStyle": {"color": "rgba(245,133,24,0.16)"},
-                    },
-                ],
-            }
-        ],
-    }
-
-
-def _paire(lignes, titre):
-    gauche, droite = st.columns([7, 5])
-    with gauche:
-        st_echarts(_barres(lignes, titre), height="440px")
-    with droite:
-        st_echarts(_radar(lignes, titre), height="440px")
+def _html_exposition(data: dict) -> str:
+    payload = json.dumps(data).replace("</", "<\\/")
+    return f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+      <style>
+        body {{ margin: 0; background: #fff; }}
+        .ligne {{ display: flex; gap: 12px; margin-bottom: 12px; }}
+        .carte {{
+          background: #fff; border: 1px solid #e9ecef;
+          border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
+          padding: 8px;
+        }}
+        .barres {{ flex: 7; height: 440px; }}
+        .radar {{ flex: 5; height: 460px; }}
+        #expo-hist {{ height: 360px; }}
+        .combo .barres, .combo .radar {{ height: 520px; }}
+        h3 {{
+          font: 600 16px sans-serif; color: #212529;
+          margin: 8px 0;
+        }}
+      </style>
+    </head>
+    <body>
+      <div id="expo-hist" class="carte"></div>
+      <div class="ligne">
+        <div id="expo-age" class="carte barres"></div>
+        <div id="expo-age-radar" class="carte radar"></div>
+      </div>
+      <div class="ligne">
+        <div id="expo-sexe" class="carte barres"></div>
+        <div id="expo-sexe-radar" class="carte radar"></div>
+      </div>
+      <div class="ligne">
+        <div id="expo-csp" class="carte barres"></div>
+        <div id="expo-csp-radar" class="carte radar"></div>
+      </div>
+      <div class="ligne">
+        <div id="expo-dept" class="carte barres"></div>
+        <div id="expo-dept-radar" class="carte radar"></div>
+      </div>
+      <h3>Combinaisons les plus touchees</h3>
+      <div class="ligne combo">
+        <div id="expo-combo" class="carte barres"></div>
+        <div id="expo-combo-radar" class="carte radar"></div>
+      </div>
+      <script>
+        window.dash_clientside = {{no_update: null}};
+        {_JS_EXPO}
+        window.dash_clientside.exposition.dessiner({payload});
+      </script>
+    </body>
+    </html>
+    """
 
 
 def page_cartographie():
-    st.subheader("Cartographie")
+    st.subheader("Cartographie de la population synthetique")
     variables = _variables()
-    col_filtre, col_carte = st.columns([1, 3])
-    with col_filtre:
-        variable = st.selectbox(
-            "Variable",
-            list(variables),
-            format_func=lambda clef: variables[clef],
-        )
-        echelle = st.radio("Echelle", ["iris", "commune"], horizontal=True)
-        depts = st.multiselect(
-            "Departements",
-            DEPARTEMENTS,
-            default=DEPARTEMENTS,
-            format_func=lambda code: DEPARTEMENTS_NOMS[code],
-        )
-    contours = _contours_4326()
+    variable = st.sidebar.selectbox(
+        "Variable",
+        list(variables),
+        format_func=lambda clef: variables[clef],
+    )
+    echelle = st.sidebar.radio("Echelle", ["iris", "commune"], horizontal=True)
+    depts = st.sidebar.multiselect(
+        "Departements",
+        DEPARTEMENTS,
+        default=DEPARTEMENTS,
+        format_func=lambda code: DEPARTEMENTS_NOMS[code],
+    )
     if echelle == "commune":
         stats = load_commune_stats()
-        base = contours.copy()
-        base["code_commune"] = base["CODE_IRIS"].str[:5]
-        base = base.dissolve(by="code_commune", as_index=False)
+        base = _communes_4326()
         jointure = "code_commune"
     else:
         stats = load_iris_stats()
-        base = contours
+        base = _contours_4326()
         jointure = "CODE_IRIS"
     if depts:
         stats = stats[stats["departement"].isin(depts)]
@@ -179,37 +166,25 @@ def page_cartographie():
             base = base[base["code_commune"].str[:2].isin(depts)]
         else:
             base = base[base["departement"].isin(depts)]
-    if variable not in stats.columns or stats.empty:
+    if variable not in stats.columns or stats.empty or base.empty:
         st.warning("Variable indisponible pour ce filtre.")
         return
     fusion = base.merge(
         stats[[jointure, variable]].rename(columns={variable: "value"}),
         on=jointure,
-        how="left",
+        how="inner",
     )
     fusion["value"] = fusion["value"].fillna(0)
     geojson = json.loads(fusion.to_json())
-    figure = px.choropleth_mapbox(
-        fusion,
-        geojson=geojson,
-        locations=jointure,
-        featureidkey=f"properties.{jointure}",
-        color="value",
-        color_continuous_scale="YlGnBu",
-        mapbox_style="carto-positron",
-        zoom=6.2,
-        center={"lat": MAP_CENTER[0], "lon": MAP_CENTER[1]},
-        opacity=0.7,
-        hover_data={jointure: True, "value": ":.1f"},
-    )
+    table = fusion[[jointure, "value"]].copy()
+    figure = _choroplethe(table, geojson, jointure)
     figure.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0}, height=680)
-    with col_carte:
-        st.plotly_chart(figure, use_container_width=True)
-        bornes = compute_quantile_breaks(fusion["value"], n_classes=6)
-        st.caption(
-            "Bornes quantiles : "
-            + " | ".join(f"{borne:,.1f}" for borne in bornes)
-        )
+    st.plotly_chart(figure, width="stretch")
+    bornes = compute_quantile_breaks(fusion["value"], n_classes=6)
+    st.caption(
+        "Bornes quantiles : "
+        + " | ".join(f"{borne:,.1f}" for borne in bornes)
+    )
 
 
 def page_validation():
@@ -223,24 +198,27 @@ def page_validation():
     if not colonnes:
         st.warning("Aucune colonne d'ecart dans la validation.")
         return
-    variable = st.selectbox("Ecart", colonnes)
+    variable = st.sidebar.selectbox("Ecart", colonnes)
     serie = validation[variable].dropna()
     st.metric("Ecart median (%)", f"{serie.median():.1f}")
     figure = px.histogram(serie, nbins=40, labels={"value": variable})
     figure.update_layout(showlegend=False, height=360)
-    st.plotly_chart(figure, use_container_width=True)
+    st.plotly_chart(figure, width="stretch")
+    colonnes_table = [
+        colonne
+        for colonne in ("IRIS", "commune", variable)
+        if colonne in validation.columns
+    ]
     st.dataframe(
-        validation.nlargest(15, variable)[
-            [c for c in ("IRIS", "commune", variable) if c in validation.columns]
-        ],
-        use_container_width=True,
+        validation.nlargest(15, variable)[colonnes_table],
+        width="stretch",
     )
 
 
 def page_analyse():
     st.subheader("Selection")
     stats = load_iris_stats()
-    depts = st.multiselect(
+    depts = st.sidebar.multiselect(
         "Departements",
         DEPARTEMENTS,
         default=["25"],
@@ -252,60 +230,64 @@ def page_analyse():
     c2.metric("Menages", f"{int(filtre['nb_menages'].sum()):,}")
     c3.metric("IRIS", f"{len(filtre):,}")
     st.caption(
-        "shortcut: totaux IRIS, pas la selection batiment de l'appli Dash."
+        "shortcut: totaux IRIS. La selection batiment reste dans l'appli Dash."
     )
 
 
 def page_exposition():
-    st.subheader("Exposition NO2")
-    seuil = st.selectbox("Seuil (µg/m³)", list(SEUILS), index=len(SEUILS) - 1)
+    st.subheader("Exposition au dioxyde d'azote")
+    st.caption(
+        f"Domicile de la population synthetique, moyenne annuelle "
+        f"NO2 {ANNEE} ({COUCHE}, haute definition 25 m). "
+        f"Une personne est exposee si le pixel de son domicile "
+        f"depasse le seuil. Valeur limite UE 2030 : "
+        f"{SEUIL_UE_2030:.0f} µg/m³."
+    )
+    libelles = {
+        10: "10 — recommandation OMS 2021",
+        15: "15",
+        20: "20",
+        25: "25 — valeur limite UE 2030",
+    }
+    seuil = st.sidebar.selectbox(
+        "Seuil (µg/m³)",
+        list(SEUILS),
+        index=len(SEUILS) - 1,
+        format_func=lambda valeur: libelles.get(int(valeur), str(valeur)),
+    )
     data = synthese(float(seuil))
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Population situee", f"{data['n_situee']:,}")
-    c2.metric("Exposes", f"{data['n_exposee']:,}")
-    part = 0 if data["n_situee"] == 0 else 100 * data["n_exposee"] / data["n_situee"]
-    c3.metric("Part", f"{part:.2f} %")
+    def _entier(valeur: int) -> str:
+        return f"{int(valeur):,}".replace(",", " ")
+
+    part = (
+        0 if data["n_situee"] == 0
+        else 100 * data["n_exposee"] / data["n_situee"]
+    )
+    decimales = 2 if part < 1 else 1
+    part_txt = f"{part:.{decimales}f}".replace(".", ",") + " %"
     mediane = data["no2_median_exposee"]
-    c4.metric(
-        "Mediane exposes",
-        "—" if mediane is None else f"{mediane:.1f}",
+    mediane_txt = "—" if mediane is None else f"{mediane:.1f}"
+    st.markdown(
+        f"| Population situee | Exposes | Part | Mediane exposes |\n"
+        f"| --- | --- | --- | --- |\n"
+        f"| {_entier(data['n_situee'])} | {_entier(data['n_exposee'])} "
+        f"| {part_txt} | {mediane_txt} |"
     )
     if data["n_seuil_ue"] == 0:
         st.warning("Aucun pixel au-dessus de 25 µg/m³.")
     else:
-        st.error(f"{data['n_seuil_ue']:,} personnes depassent 25 µg/m³.")
-    histogramme = {
-        "title": {"text": "Population par classe de NO2"},
-        "xAxis": {
-            "type": "category",
-            "data": [ligne["label"] for ligne in data["histogramme"]],
-        },
-        "yAxis": {"type": "value", "min": 0},
-        "series": [
-            {
-                "type": "bar",
-                "data": [ligne["n"] for ligne in data["histogramme"]],
-                "itemStyle": {"color": "#4C78A8"},
-                "label": {"show": True, "position": "top"},
-            }
-        ],
-    }
-    st_echarts(histogramme, height="360px")
-    for clef, titre in (
-        ("age", "Age"),
-        ("sexe", "Sexe"),
-        ("csp", "CSP"),
-        ("departement", "Departement"),
-    ):
-        _paire(data[clef], titre)
-    st.subheader("Combinaisons les plus touchees")
-    st.caption("Age x sexe x CSP x departement, cellules d'au moins 300 personnes.")
-    _paire(data["combinaisons"], "Combinaisons")
+        st.error(
+            f"{_entier(data['n_seuil_ue'])} personnes depassent 25 µg/m³."
+        )
+    st.caption(
+        "Age x sexe x CSP x departement, cellules d'au moins 300 personnes."
+    )
+    st.iframe(_html_exposition(data), height=2920)
 
 
 PAGES = {
-    "Cartographie": page_cartographie,
     "Exposition NO2": page_exposition,
+    "Cartographie": page_cartographie,
     "Validation INSEE": page_validation,
     "Selection": page_analyse,
 }
