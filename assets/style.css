@@ -1,0 +1,124 @@
+/* Dashboard Population Synthetique BFC */
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: #f5f6fa;
+}
+
+/* Navbar */
+.navbar {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.navbar-brand {
+    font-size: 1.1rem;
+    letter-spacing: 0.02em;
+}
+
+.nav-link {
+    font-weight: 500;
+    transition: opacity 0.2s;
+}
+
+.nav-link:hover {
+    opacity: 0.85;
+}
+
+/* Cards */
+.card {
+    border: none;
+    border-radius: 10px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.09) !important;
+}
+
+/* Leaflet map */
+.leaflet-container {
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Info panel (overlays map) */
+.info-panel {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.92);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    pointer-events: none;
+    max-width: 400px;
+    backdrop-filter: blur(4px);
+}
+
+/* DataTable */
+.dash-spreadsheet-container .dash-header {
+    white-space: nowrap;
+}
+
+.dash-table-container .dash-spreadsheet-container {
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+/* Dropdown */
+.Select-control {
+    border-radius: 8px !important;
+}
+
+/* Loading spinner */
+._dash-loading {
+    margin: auto;
+}
+
+/* Graph modebar */
+.js-plotly-plot .plotly .modebar {
+    opacity: 0.3;
+    transition: opacity 0.2s;
+}
+
+.js-plotly-plot .plotly .modebar:hover {
+    opacity: 1;
+}
+
+/* Shadow cards */
+.shadow-sm {
+    border-radius: 10px;
+}
+
+/* Tooltips on leaflet map */
+.leaflet-tooltip {
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    font-size: 0.8rem;
+    padding: 4px 8px;
+}
+
+/* KPI card styling */
+.card .card-body h3,
+.card .card-body h4 {
+    color: #2c3e50;
+}
+
+/* Page title */
+h5 {
+    color: #2c3e50;
+    font-weight: 600;
+}
+
+h6 {
+    color: #34495e;
+    font-weight: 600;
+}
+
+/* Debug bar in production - hide if needed */
+/* ._dash-debug-menu { display: none !important; } */

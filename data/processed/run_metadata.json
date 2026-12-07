@@ -1,0 +1,8 @@
+{
+  "source_personnes": "personnes_20261207_162429.parquet",
+  "source_menages": "menages_20261207_162429.parquet",
+  "export_timestamp": "2026-12-07T16:24:29",
+  "preprocess_at": "2026-12-07T16:30:16",
+  "n_personnes": 2786074,
+  "n_menages": 1316052
+}
