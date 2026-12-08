@@ -9,8 +9,10 @@ from pathlib import Path
 
 import plotly.express as px
 import streamlit as st
+import streamlit.components.v1 as components
 
 from config import DEPARTEMENTS, DEPARTEMENTS_NOMS, MAP_CENTER, VARIABLES_CARTO
+from layout.exposition_embed import page_exposition_html
 from services.data_loader import (
     load_commune_stats,
     load_iris_contours_gdf,
@@ -22,6 +24,7 @@ from services.exposition_no2 import (
     COUCHE,
     SEUIL_UE_2030,
     SEUILS,
+    alerte_exposition_no2,
     synthese,
 )
 from services.geo_utils import compute_quantile_breaks
@@ -83,80 +86,7 @@ def _choroplethe(table, geojson, jointure):
 
 def _html_exposition(data: dict) -> str:
     payload = json.dumps(data).replace("</", "<\\/")
-    return f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8">
-      <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
-      <style>
-        body {{ margin: 0; background: #fff; }}
-        .ligne {{ display: flex; gap: 12px; margin-bottom: 12px; }}
-        .carte {{
-          background: #fff; border: 1px solid #e9ecef;
-          border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
-          padding: 8px;
-        }}
-        .barres {{ flex: 7; height: 440px; }}
-        .radar {{ flex: 5; height: 460px; }}
-        #expo-hist {{ height: 360px; }}
-        #expo-carte-part {{ height: 640px; }}
-        #expo-carte-sensible {{ height: 860px; }}
-        #expo-barres-age {{ height: 440px; }}
-        select, button {{ font: 14px sans-serif; }}
-        #expo-choix-epci {{ width: 100%; max-width: 520px; margin-bottom: 12px; }}
-        .kpis {{ display: flex; gap: 24px; margin: 8px 0 12px; }}
-        .kpis strong {{ font-size: 1.4rem; }}
-        .combo .barres, .combo .radar {{ height: 520px; }}
-        h3 {{
-          font: 600 16px sans-serif; color: #212529;
-          margin: 8px 0;
-        }}
-      </style>
-    </head>
-    <body>
-      <label>EPCI</label><br>
-      <select id="expo-choix-epci"></select>
-      <div class="kpis">
-        <div>Population localisee<br><strong id="expo-kpi-region">—</strong></div>
-        <div>Exposes<br><strong id="expo-kpi-expose">—</strong></div>
-        <div>Part<br><strong id="expo-kpi-part">—</strong></div>
-        <div>Mediane exposes<br><strong id="expo-kpi-median">—</strong></div>
-      </div>
-      <div id="expo-carte-part" class="carte"></div>
-      <div id="expo-barres-age" class="carte"></div>
-      <button id="expo-morph" type="button">Voir les 30 premiers effectifs</button>
-      <div id="expo-carte-sensible" class="carte"></div>
-      <div id="expo-hist" class="carte"></div>
-      <div class="ligne">
-        <div id="expo-age" class="carte barres"></div>
-        <div id="expo-age-radar" class="carte radar"></div>
-      </div>
-      <div class="ligne">
-        <div id="expo-sexe" class="carte barres"></div>
-        <div id="expo-sexe-radar" class="carte radar"></div>
-      </div>
-      <div class="ligne">
-        <div id="expo-csp" class="carte barres"></div>
-        <div id="expo-csp-radar" class="carte radar"></div>
-      </div>
-      <h3>Combinaisons les plus touchees</h3>
-      <div class="ligne combo">
-        <div id="expo-combo" class="carte barres"></div>
-        <div id="expo-combo-radar" class="carte radar"></div>
-      </div>
-      <script type="application/json" id="epci-geojson">{_GEO_EPCI}</script>
-      <script>
-        window.dash_clientside = {{no_update: null}};
-        window.EPCI_GEOJSON = JSON.parse(
-          document.getElementById("epci-geojson").textContent
-        );
-        {_JS_EXPO}
-        window.dash_clientside.exposition.dessiner({payload});
-      </script>
-    </body>
-    </html>
-    """
+    return page_exposition_html(_JS_EXPO, _GEO_EPCI, payload)
 
 
 def page_cartographie():
@@ -278,23 +208,12 @@ def page_exposition():
         format_func=lambda valeur: libelles.get(int(valeur), str(valeur)),
     )
     data = synthese(float(seuil))
-
-    def _entier(valeur: int) -> str:
-        return f"{int(valeur):,}".replace(",", " ")
-
-    if data["n_exposee"] == 0:
-        st.warning(
-            f"Aucune personne ne depasse {float(seuil):.0f} µg/m³."
-        )
+    message, couleur = alerte_exposition_no2(float(seuil), data)
+    if couleur == "warning":
+        st.warning(message)
     else:
-        st.error(
-            f"{_entier(data['n_exposee'])} personnes "
-            f"depassent {float(seuil):.0f} µg/m³."
-        )
-    st.caption(
-        "Age x sexe x CSP x departement, cellules d'au moins 300 personnes."
-    )
-    st.iframe(_html_exposition(data), height=5600)
+        st.error(message)
+    components.html(_html_exposition(data), height=6200, scrolling=True)
 
 
 PAGES = {

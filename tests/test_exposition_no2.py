@@ -7,6 +7,7 @@ from rasterio.transform import from_origin
 
 from services.exposition_no2 import (
     agregat,
+    alerte_exposition_no2,
     appliquer_situation_csp,
     barres_ages_normalisees,
     classement_sensible,
@@ -322,3 +323,21 @@ def test_barres_ages_epci_sans_expose():
     barres = barres_ages_normalisees(epci, region)
     assert barres["series"][0]["valeurs"] == [100.0, 0.0, 40.0, 10.0]
     assert sum(serie["valeurs"][1] for serie in barres["series"]) == 0.0
+
+
+def test_alerte_exposition_couleur_et_seuil():
+    sans_ue = {
+        "n_seuil_ue": 0,
+        "no2_max_pixel": 19.5,
+        "resolution_m": 25,
+        "n_hors_grille": 12,
+        "n_exposee": 0,
+    }
+    texte, couleur = alerte_exposition_no2(10.0, sans_ue)
+    assert couleur == "warning"
+    assert "19,5" in texte or "19.5" in texte
+    assert "12" in texte
+    avec_expose = {"n_seuil_ue": 100, "n_exposee": 42_000}
+    texte2, couleur2 = alerte_exposition_no2(10.0, avec_expose)
+    assert couleur2 == "danger"
+    assert "42" in texte2.replace("\u202f", "")

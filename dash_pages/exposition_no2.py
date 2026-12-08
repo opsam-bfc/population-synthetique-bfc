@@ -19,6 +19,9 @@ from services.exposition_no2 import (
     COUCHE,
     SEUIL_UE_2030,
     SEUILS,
+    alerte_exposition_no2,
+    fmt_entier,
+    fmt_pct,
     synthese,
 )
 
@@ -66,17 +69,6 @@ def _paire(
         ],
         className="g-3",
     )
-
-
-def _fmt_entier(valeur: int) -> str:
-    return f"{valeur:,}".replace(",", "\u202f")
-
-
-def _fmt_pct(part: float) -> str:
-    if part == 0:
-        return "0 %"
-    decimales = 2 if part < 1 else 1
-    return f"{part:.{decimales}f}".replace(".", ",") + " %"
 
 
 def layout():
@@ -256,7 +248,7 @@ def mettre_a_jour(seuil):
     if seuil not in SEUILS and float(seuil) not in SEUILS:
         return (no_update,) * 7
     resultat = synthese(float(seuil))
-    part = _fmt_pct(
+    part = fmt_pct(
         100.0 * resultat["n_exposee"] / resultat["n_situee"]
         if resultat["n_situee"]
         else 0.0
@@ -268,32 +260,13 @@ def mettre_a_jour(seuil):
             f"{resultat['no2_median_exposee']:.1f}".replace(".", ",")
             + " µg/m³"
         )
-    if resultat["n_seuil_ue"] == 0:
-        alerte = (
-            f"Aucun pixel de la moyenne annuelle {ANNEE} ne depasse "
-            f"{resultat['no2_max_pixel']:.1f} µg/m³ "
-            f"(grille {resultat['resolution_m']} m). "
-            f"Personne n'est expose au seuil UE 2030 de "
-            f"{SEUIL_UE_2030:.0f} µg/m³. "
-            f"Les graphiques comparent le seuil selectionne "
-            f"({float(seuil):.0f} µg/m³) a la population regionale "
-            f"localisee. "
-            f"{_fmt_entier(resultat['n_hors_grille'])} personnes "
-            f"sont sur un pixel sans valeur et sont ecartees."
-        )
-        couleur = "warning"
-    else:
-        alerte = (
-            f"{_fmt_entier(resultat['n_exposee'])} personnes "
-            f"depassent {float(seuil):.0f} µg/m³."
-        )
-        couleur = "danger"
+    alerte, couleur = alerte_exposition_no2(float(seuil), resultat)
     return (
         resultat,
         alerte,
         couleur,
-        _fmt_entier(resultat["n_situee"]),
-        _fmt_entier(resultat["n_exposee"]),
+        fmt_entier(resultat["n_situee"]),
+        fmt_entier(resultat["n_exposee"]),
         part,
         mediane,
     )

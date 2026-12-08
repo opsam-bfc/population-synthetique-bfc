@@ -637,6 +637,42 @@ def charger_cube() -> pd.DataFrame:
     return construire_cube()
 
 
+def fmt_entier(valeur: int) -> str:
+    """Entier avec separateur de milliers style fr-FR."""
+    return f"{int(valeur):,}".replace(",", "\u202f")
+
+
+def fmt_pct(part: float) -> str:
+    """Pourcentage affiche avec virgule decimale."""
+    if part == 0:
+        return "0 %"
+    decimales = 2 if part < 1 else 1
+    return f"{part:.{decimales}f}".replace(".", ",") + " %"
+
+
+def alerte_exposition_no2(seuil: float, resultat: dict) -> tuple[str, str]:
+    """Texte et couleur Bootstrap (danger, warning, …) de la banniere."""
+    if resultat["n_seuil_ue"] == 0:
+        message = (
+            f"Aucun pixel de la moyenne annuelle {ANNEE} ne depasse "
+            f"{resultat['no2_max_pixel']:.1f} µg/m³ "
+            f"(grille {resultat['resolution_m']} m). "
+            f"Personne n'est expose au seuil UE 2030 de "
+            f"{SEUIL_UE_2030:.0f} µg/m³. "
+            f"Les graphiques comparent le seuil selectionne "
+            f"({float(seuil):.0f} µg/m³) a la population regionale "
+            f"localisee. "
+            f"{fmt_entier(resultat['n_hors_grille'])} personnes "
+            f"sont sur un pixel sans valeur et sont ecartees."
+        )
+        return message, "warning"
+    message = (
+        f"{fmt_entier(resultat['n_exposee'])} personnes "
+        f"depassent {float(seuil):.0f} µg/m³."
+    )
+    return message, "danger"
+
+
 @functools.lru_cache(maxsize=4)
 def synthese(seuil: float) -> dict:
     """Synthese pour le dashboard, seuil en µg/m³."""
