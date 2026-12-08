@@ -6,10 +6,12 @@ import pytest
 from rasterio.transform import from_origin
 
 from services.exposition_no2 import (
+    SEUILS,
     agregat,
     alerte_exposition_no2,
     appliquer_situation_csp,
     barres_ages_normalisees,
+    bundles_exposition_par_seuil,
     classement_sensible,
     echantillonner,
     fiches_epci,
@@ -323,6 +325,15 @@ def test_barres_ages_epci_sans_expose():
     barres = barres_ages_normalisees(epci, region)
     assert barres["series"][0]["valeurs"] == [100.0, 0.0, 40.0, 10.0]
     assert sum(serie["valeurs"][1] for serie in barres["series"]) == 0.0
+
+
+def test_bundles_exposition_couvre_tous_les_seuils():
+    seuils, alertes = bundles_exposition_par_seuil()
+    assert set(seuils) == {str(int(v)) for v in SEUILS}
+    assert set(alertes) == set(seuils)
+    for clef in seuils:
+        assert "n_exposee" in seuils[clef]
+        assert "message" in alertes[clef]
 
 
 def test_alerte_exposition_couleur_et_seuil():

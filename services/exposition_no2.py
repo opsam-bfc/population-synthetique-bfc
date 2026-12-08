@@ -673,6 +673,19 @@ def alerte_exposition_no2(seuil: float, resultat: dict) -> tuple[str, str]:
     return message, "danger"
 
 
+def bundles_exposition_par_seuil() -> tuple[dict[str, dict], dict[str, dict]]:
+    """Donnees et alertes pour chaque seuil (iframe Streamlit autonome)."""
+    seuils: dict[str, dict] = {}
+    alertes: dict[str, dict] = {}
+    for valeur in SEUILS:
+        clef = str(int(valeur))
+        donnees = synthese(float(valeur))
+        seuils[clef] = donnees
+        message, couleur = alerte_exposition_no2(float(valeur), donnees)
+        alertes[clef] = {"message": message, "color": couleur}
+    return seuils, alertes
+
+
 @functools.lru_cache(maxsize=4)
 def synthese(seuil: float) -> dict:
     """Synthese pour le dashboard, seuil en µg/m³."""

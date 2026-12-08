@@ -23,9 +23,7 @@ from services.exposition_no2 import (
     ANNEE,
     COUCHE,
     SEUIL_UE_2030,
-    SEUILS,
-    alerte_exposition_no2,
-    synthese,
+    bundles_exposition_par_seuil,
 )
 from services.geo_utils import compute_quantile_breaks
 
@@ -35,6 +33,16 @@ _JS_EXPO = (
 _GEO_EPCI = (
     Path(__file__).parent / "assets" / "epci_bfc.geojson"
 ).read_text(encoding="utf-8").replace("</", "<\\/")
+_CSS_DASH = (
+    Path(__file__).parent / "assets" / "style.css"
+).read_text(encoding="utf-8")
+def _json_pour_html(donnees: object) -> str:
+    return json.dumps(donnees, ensure_ascii=False).replace("</", "<\\/")
+
+
+@st.cache_data(show_spinner="Preparation de l'exposition NO2…")
+def _bundles_exposition():
+    return bundles_exposition_par_seuil()
 
 st.set_page_config(
     page_title="Population synthetique BFC",
@@ -82,11 +90,6 @@ def _choroplethe(table, geojson, jointure):
     return px.choropleth_mapbox(
         table, mapbox_style="carto-positron", **arguments
     )
-
-
-def _html_exposition(data: dict) -> str:
-    payload = json.dumps(data).replace("</", "<\\/")
-    return page_exposition_html(_JS_EXPO, _GEO_EPCI, payload)
 
 
 def page_cartographie():
@@ -187,33 +190,22 @@ def page_analyse():
 
 
 def page_exposition():
-    st.subheader("Exposition au dioxyde d'azote")
+    seuils, alertes = _bundles_exposition()
+    document = page_exposition_html(
+        _JS_EXPO,
+        _GEO_EPCI,
+        _json_pour_html(seuils),
+        _json_pour_html(alertes),
+        _CSS_DASH,
+        ANNEE,
+        COUCHE,
+        SEUIL_UE_2030,
+    )
     st.caption(
-        f"Domicile de la population synthetique, moyenne annuelle "
-        f"NO2 {ANNEE} ({COUCHE}, haute definition 25 m). "
-        f"Une personne est exposee si le pixel de son domicile "
-        f"depasse le seuil. Valeur limite UE 2030 : "
-        f"{SEUIL_UE_2030:.0f} µg/m³."
+        "Interface identique a l'onglet Dash local : seuil, cartes EPCI "
+        "et graphiques sont dans le panneau ci-dessous."
     )
-    libelles = {
-        10: "10 — recommandation OMS 2021",
-        15: "15",
-        20: "20",
-        25: "25 — valeur limite UE 2030",
-    }
-    seuil = st.sidebar.selectbox(
-        "Seuil (µg/m³)",
-        list(SEUILS),
-        index=0,
-        format_func=lambda valeur: libelles.get(int(valeur), str(valeur)),
-    )
-    data = synthese(float(seuil))
-    message, couleur = alerte_exposition_no2(float(seuil), data)
-    if couleur == "warning":
-        st.warning(message)
-    else:
-        st.error(message)
-    components.html(_html_exposition(data), height=6200, scrolling=True)
+    components.html(document, height=6400, scrolling=True)
 
 
 PAGES = {

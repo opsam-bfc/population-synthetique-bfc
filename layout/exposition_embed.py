@@ -43,8 +43,38 @@ def _paire(identifiant: str, hauteur: str, hauteur_radar: str) -> str:
     """
 
 
+def entete_exposition(
+    annee: int,
+    couche: str,
+    seuil_ue: float,
+) -> str:
+    """Bloc titre / alerte / seuil comme sur la page Dash."""
+    return f"""
+    <h5 class="mb-2">Exposition au dioxyde d'azote</h5>
+    <p class="text-muted small">
+      Domicile de la population synthetique, moyenne annuelle
+      NO2 {annee} ({couche}, haute definition 25 m).
+      Une personne est exposee si le pixel de son domicile
+      depasse le seuil choisi. La valeur limite UE 2030 est
+      {seuil_ue:.0f} µg/m³.
+    </p>
+    <div id="expo-alerte" class="alert alert-warning py-2" role="alert"></div>
+    <div class="row mb-3">
+      <div class="col-md-4">
+        <label for="expo-seuil" class="fw-bold small">Seuil (µg/m³)</label>
+        <select id="expo-seuil" class="form-select">
+          <option value="10">10 — recommandation OMS 2021</option>
+          <option value="15">15</option>
+          <option value="20">20</option>
+          <option value="25">25 — valeur limite UE 2030</option>
+        </select>
+      </div>
+    </div>
+    """
+
+
 def corps_exposition_no2() -> str:
-    """Structure visible de la page Dash /exposition."""
+    """Graphiques et cartes (meme ordre que Dash)."""
     kpis = "".join(
         [
             _kpi(
@@ -111,7 +141,16 @@ def corps_exposition_no2() -> str:
     """
 
 
-def page_exposition_html(js_expo: str, geo_epci: str, payload_json: str) -> str:
+def page_exposition_html(
+    js_expo: str,
+    geo_epci: str,
+    seuils_json: str,
+    alertes_json: str,
+    css_dashboard: str,
+    annee: int,
+    couche: str,
+    seuil_ue: float,
+) -> str:
     """Document complet pour streamlit.components.v1.html."""
     return f"""
     <!DOCTYPE html>
@@ -129,10 +168,12 @@ def page_exposition_html(js_expo: str, geo_epci: str, payload_json: str) -> str:
       >
       <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
       <style>
-        body {{ margin: 0; background: #fff; font-size: 15px; }}
+        {css_dashboard}
+        .Select-control {{ display: none; }}
       </style>
     </head>
     <body>
+      {entete_exposition(annee, couche, seuil_ue)}
       {corps_exposition_no2()}
       <script type="application/json" id="epci-geojson">{geo_epci}</script>
       <script>
@@ -140,8 +181,37 @@ def page_exposition_html(js_expo: str, geo_epci: str, payload_json: str) -> str:
         window.EPCI_GEOJSON = JSON.parse(
           document.getElementById("epci-geojson").textContent
         );
+        window.__expoSeuils = {seuils_json};
+        window.__expoAlertes = {alertes_json};
         {js_expo}
-        window.dash_clientside.exposition.dessiner({payload_json});
+        function expoMajAlerte(clef) {{
+          var bloc = document.getElementById("expo-alerte");
+          if (!bloc) {{
+            return;
+          }}
+          var alerte = window.__expoAlertes[clef];
+          if (!alerte) {{
+            return;
+          }}
+          bloc.textContent = alerte.message;
+          bloc.className = "alert alert-" + alerte.color + " py-2";
+        }}
+        function expoChangerSeuil(clef) {{
+          var donnees = window.__expoSeuils[clef];
+          if (!donnees) {{
+            return;
+          }}
+          expoMajAlerte(clef);
+          window.dash_clientside.exposition.dessiner(donnees);
+        }}
+        var selectSeuil = document.getElementById("expo-seuil");
+        if (selectSeuil) {{
+          selectSeuil.addEventListener("change", function () {{
+            expoChangerSeuil(selectSeuil.value);
+          }});
+          selectSeuil.value = "10";
+        }}
+        expoChangerSeuil("10");
       </script>
     </body>
     </html>
