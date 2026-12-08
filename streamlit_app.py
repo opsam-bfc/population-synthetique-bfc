@@ -29,6 +29,9 @@ from services.geo_utils import compute_quantile_breaks
 _JS_EXPO = (
     Path(__file__).parent / "assets" / "exposition_no2.js"
 ).read_text(encoding="utf-8")
+_GEO_EPCI = (
+    Path(__file__).parent / "assets" / "epci_bfc.geojson"
+).read_text(encoding="utf-8").replace("</", "<\\/")
 
 st.set_page_config(
     page_title="Population synthetique BFC",
@@ -97,6 +100,13 @@ def _html_exposition(data: dict) -> str:
         .barres {{ flex: 7; height: 440px; }}
         .radar {{ flex: 5; height: 460px; }}
         #expo-hist {{ height: 360px; }}
+        #expo-carte-part {{ height: 640px; }}
+        #expo-carte-sensible {{ height: 860px; }}
+        #expo-barres-age {{ height: 440px; }}
+        select, button {{ font: 14px sans-serif; }}
+        #expo-choix-epci {{ width: 100%; max-width: 520px; margin-bottom: 12px; }}
+        .kpis {{ display: flex; gap: 24px; margin: 8px 0 12px; }}
+        .kpis strong {{ font-size: 1.4rem; }}
         .combo .barres, .combo .radar {{ height: 520px; }}
         h3 {{
           font: 600 16px sans-serif; color: #212529;
@@ -105,6 +115,18 @@ def _html_exposition(data: dict) -> str:
       </style>
     </head>
     <body>
+      <label>EPCI</label><br>
+      <select id="expo-choix-epci"></select>
+      <div class="kpis">
+        <div>Population localisee<br><strong id="expo-kpi-region">—</strong></div>
+        <div>Exposes<br><strong id="expo-kpi-expose">—</strong></div>
+        <div>Part<br><strong id="expo-kpi-part">—</strong></div>
+        <div>Mediane exposes<br><strong id="expo-kpi-median">—</strong></div>
+      </div>
+      <div id="expo-carte-part" class="carte"></div>
+      <div id="expo-barres-age" class="carte"></div>
+      <button id="expo-morph" type="button">Voir les 30 premiers effectifs</button>
+      <div id="expo-carte-sensible" class="carte"></div>
       <div id="expo-hist" class="carte"></div>
       <div class="ligne">
         <div id="expo-age" class="carte barres"></div>
@@ -118,17 +140,17 @@ def _html_exposition(data: dict) -> str:
         <div id="expo-csp" class="carte barres"></div>
         <div id="expo-csp-radar" class="carte radar"></div>
       </div>
-      <div class="ligne">
-        <div id="expo-dept" class="carte barres"></div>
-        <div id="expo-dept-radar" class="carte radar"></div>
-      </div>
       <h3>Combinaisons les plus touchees</h3>
       <div class="ligne combo">
         <div id="expo-combo" class="carte barres"></div>
         <div id="expo-combo-radar" class="carte radar"></div>
       </div>
+      <script type="application/json" id="epci-geojson">{_GEO_EPCI}</script>
       <script>
         window.dash_clientside = {{no_update: null}};
+        window.EPCI_GEOJSON = JSON.parse(
+          document.getElementById("epci-geojson").textContent
+        );
         {_JS_EXPO}
         window.dash_clientside.exposition.dessiner({payload});
       </script>
@@ -252,37 +274,27 @@ def page_exposition():
     seuil = st.sidebar.selectbox(
         "Seuil (µg/m³)",
         list(SEUILS),
-        index=len(SEUILS) - 1,
+        index=0,
         format_func=lambda valeur: libelles.get(int(valeur), str(valeur)),
     )
     data = synthese(float(seuil))
+
     def _entier(valeur: int) -> str:
         return f"{int(valeur):,}".replace(",", " ")
 
-    part = (
-        0 if data["n_situee"] == 0
-        else 100 * data["n_exposee"] / data["n_situee"]
-    )
-    decimales = 2 if part < 1 else 1
-    part_txt = f"{part:.{decimales}f}".replace(".", ",") + " %"
-    mediane = data["no2_median_exposee"]
-    mediane_txt = "—" if mediane is None else f"{mediane:.1f}"
-    st.markdown(
-        f"| Population situee | Exposes | Part | Mediane exposes |\n"
-        f"| --- | --- | --- | --- |\n"
-        f"| {_entier(data['n_situee'])} | {_entier(data['n_exposee'])} "
-        f"| {part_txt} | {mediane_txt} |"
-    )
-    if data["n_seuil_ue"] == 0:
-        st.warning("Aucun pixel au-dessus de 25 µg/m³.")
+    if data["n_exposee"] == 0:
+        st.warning(
+            f"Aucune personne ne depasse {float(seuil):.0f} µg/m³."
+        )
     else:
         st.error(
-            f"{_entier(data['n_seuil_ue'])} personnes depassent 25 µg/m³."
+            f"{_entier(data['n_exposee'])} personnes "
+            f"depassent {float(seuil):.0f} µg/m³."
         )
     st.caption(
         "Age x sexe x CSP x departement, cellules d'au moins 300 personnes."
     )
-    st.iframe(_html_exposition(data), height=2920)
+    st.iframe(_html_exposition(data), height=5600)
 
 
 PAGES = {

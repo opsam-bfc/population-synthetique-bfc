@@ -6,7 +6,12 @@ from dash import html, dcc
 from config import DEPARTEMENTS, DEPARTEMENTS_NOMS, VARIABLES_CARTO
 
 
-def kpi_card(card_id: str, titre: str, icone: str = "bi-people") -> dbc.Card:
+def kpi_card(
+    card_id: str,
+    titre: str,
+    icone: str = "bi-people",
+    titre_id: str | None = None,
+) -> dbc.Card:
     """Carte KPI avec titre, valeur et icone."""
     return dbc.Card(
         dbc.CardBody(
@@ -14,7 +19,11 @@ def kpi_card(card_id: str, titre: str, icone: str = "bi-people") -> dbc.Card:
                 html.Div(
                     [
                         html.I(className=f"bi {icone} me-2 text-primary"),
-                        html.Span(titre, className="text-muted small"),
+                        html.Span(
+                            titre,
+                            id=titre_id or f"{card_id}-titre",
+                            className="text-muted small",
+                        ),
                     ]
                 ),
                 html.H3(

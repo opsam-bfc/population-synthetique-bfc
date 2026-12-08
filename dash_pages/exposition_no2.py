@@ -118,7 +118,7 @@ def layout():
                                         "value": 25,
                                     },
                                 ],
-                                value=25,
+                                value=10,
                                 clearable=False,
                             ),
                         ],
@@ -137,6 +137,7 @@ def layout():
                                         "expo-kpi-region",
                                         "Population regionale localisee",
                                         "bi-people",
+                                        titre_id="expo-kpi-region-titre",
                                     ),
                                     md=3,
                                 ),
@@ -167,6 +168,54 @@ def layout():
                             ],
                             className="g-3 mb-3",
                         ),
+                        html.Label(
+                            "EPCI", className="fw-bold small"
+                        ),
+                        html.Div(id="expo-choix-epci", className="mb-3"),
+                        html.H5(
+                            "Part de la population exposee",
+                            className="mt-2",
+                        ),
+                        html.P(
+                            "Exposes / population totale de l'EPCI.",
+                            className="text-muted small mb-2",
+                        ),
+                        dbc.Alert(
+                            "Cliquez sur un EPCI de la carte pour "
+                            "afficher les graphiques de ce territoire.",
+                            color="info",
+                            className="fw-semibold mb-3",
+                        ),
+                        dbc.Card(
+                            dbc.CardBody(
+                                _graphique("expo-carte-part", "640px")
+                            ),
+                            className="shadow-sm mb-3",
+                        ),
+                        dbc.Card(
+                            dbc.CardBody(
+                                _graphique("expo-barres-age", "440px")
+                            ),
+                            className="shadow-sm mb-3",
+                        ),
+                        html.H5("Populations sensibles"),
+                        html.P(
+                            "Carte : sensibles exposes / sensibles de "
+                            "l'EPCI. Barres : nombre de sensibles exposes.",
+                            className="text-muted small",
+                        ),
+                        html.Button(
+                            "Voir les effectifs exposes",
+                            id="expo-morph",
+                            className="btn btn-sm btn-outline-secondary mb-2",
+                            n_clicks=0,
+                        ),
+                        dbc.Card(
+                            dbc.CardBody(
+                                _graphique("expo-carte-sensible", "860px")
+                            ),
+                            className="shadow-sm mb-3",
+                        ),
                         dbc.Card(
                             dbc.CardBody(_graphique("expo-hist")),
                             className="shadow-sm mb-3",
@@ -174,7 +223,6 @@ def layout():
                         _paire("expo-age"),
                         _paire("expo-sexe"),
                         _paire("expo-csp"),
-                        _paire("expo-dept"),
                         html.H5(
                             "Combinaisons les plus touchees",
                             className="mt-2",
@@ -236,8 +284,8 @@ def mettre_a_jour(seuil):
         couleur = "warning"
     else:
         alerte = (
-            f"{_fmt_entier(resultat['n_seuil_ue'])} personnes "
-            f"depassent {SEUIL_UE_2030:.0f} µg/m³."
+            f"{_fmt_entier(resultat['n_exposee'])} personnes "
+            f"depassent {float(seuil):.0f} µg/m³."
         )
         couleur = "danger"
     return (

@@ -45,6 +45,8 @@ NO2_RASTER_FILE = Path(
 )
 NO2_CUBE_FILE = PROCESSED_DIR / "no2_exposition_cube.parquet"
 NO2_META_FILE = PROCESSED_DIR / "no2_exposition_meta.json"
+EPCI_CONTOURS_FILE = BASE_DIR / "assets" / "epci_bfc.geojson"
+COMMUNE_EPCI_FILE = PROCESSED_DIR / "commune_epci.parquet"
 
 
 def buildings_file(dept: str) -> Path:
