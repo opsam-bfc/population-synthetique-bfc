@@ -171,6 +171,24 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                                 }
                                 return partClasse(ligne);
                             }),
+                            label: relatif
+                                ? {
+                                    show: true,
+                                    position: "inside",
+                                    align: "center",
+                                    verticalAlign: "middle",
+                                    fontWeight: 700,
+                                    formatter: function (point) {
+                                        var ligne = lignes[point.dataIndex];
+                                        var part = partClasse(ligne);
+                                        if (part < 6) {
+                                            return "";
+                                        }
+                                        return pourcent(part);
+                                    },
+                                    color: "#fff",
+                                }
+                                : {show: false},
                         },
                         {
                             name: "Reste de la classe",
@@ -191,7 +209,9 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                                 formatter: function (point) {
                                     var ligne = lignes[point.dataIndex];
                                     if (relatif) {
-                                        return pourcent(partClasse(ligne));
+                                        return "{e|"
+                                            + pourcent(partClasse(ligne))
+                                            + "}{t| exposés}";
                                     }
                                     return "{e|" + nombre(ligne.n_expose)
                                         + "}{t| / "
