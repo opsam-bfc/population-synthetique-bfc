@@ -203,28 +203,25 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                                 }
                                 return Math.max(100 - partClasse(ligne), 0);
                             }),
-                            label: {
-                                show: true,
-                                position: "right",
-                                formatter: function (point) {
-                                    var ligne = lignes[point.dataIndex];
-                                    if (relatif) {
-                                        return "{e|"
-                                            + pourcent(partClasse(ligne))
-                                            + "}{t| exposés}";
-                                    }
-                                    return "{e|" + nombre(ligne.n_expose)
-                                        + "}{t| / "
-                                        + nombre(ligne.n_region) + "}";
-                                },
-                                rich: {
-                                    e: {
-                                        color: orange,
-                                        fontWeight: 700,
+                            label: relatif
+                                ? {show: false}
+                                : {
+                                    show: true,
+                                    position: "right",
+                                    formatter: function (point) {
+                                        var ligne = lignes[point.dataIndex];
+                                        return "{e|" + nombre(ligne.n_expose)
+                                            + "}{t| / "
+                                            + nombre(ligne.n_region) + "}";
                                     },
-                                    t: {color: "#334155"},
+                                    rich: {
+                                        e: {
+                                            color: orange,
+                                            fontWeight: 700,
+                                        },
+                                        t: {color: "#334155"},
+                                    },
                                 },
-                            },
                         },
                     ],
                 });
