@@ -106,6 +106,7 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 lignes = lignes || [];
                 var relatif = window.__expoBarresMode[clef] === "relatif";
                 lignes = trierLignesBarres(lignes, relatif);
+                var minPctLabelDansOrange = 6;
                 var graphique = init(elementId);
                 if (!graphique) {
                     return;
@@ -181,7 +182,7 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                                     formatter: function (point) {
                                         var ligne = lignes[point.dataIndex];
                                         var part = partClasse(ligne);
-                                        if (part < 6) {
+                                        if (part < minPctLabelDansOrange) {
                                             return "";
                                         }
                                         return pourcent(part);
@@ -204,7 +205,27 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                                 return Math.max(100 - partClasse(ligne), 0);
                             }),
                             label: relatif
-                                ? {show: false}
+                                ? {
+                                    show: true,
+                                    position: "right",
+                                    formatter: function (point) {
+                                        var ligne = lignes[point.dataIndex];
+                                        var part = partClasse(ligne);
+                                        if (part >= minPctLabelDansOrange) {
+                                            return "";
+                                        }
+                                        return "{e|"
+                                            + pourcent(part)
+                                            + "}{t| exposés}";
+                                    },
+                                    rich: {
+                                        e: {
+                                            color: orange,
+                                            fontWeight: 700,
+                                        },
+                                        t: {color: "#334155"},
+                                    },
+                                }
                                 : {
                                     show: true,
                                     position: "right",
