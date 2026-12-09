@@ -37,17 +37,94 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 return echarts.init(el);
             }
 
-            // Une barre = l'effectif de la classe. Le troncon orange = les
-            // exposes de cette meme classe, pas une part du total regional.
-            function classes(elementId, titre, lignes) {
+            if (!window.__expoBarresMode) {
+                window.__expoBarresMode = {
+                    age: "effectif",
+                    sexe: "effectif",
+                    csp: "effectif",
+                    combo: "effectif",
+                };
+            }
+
+            function partClasse(ligne) {
+                if (!ligne.n_region) {
+                    return 0;
+                }
+                return 100 * ligne.n_expose / ligne.n_region;
+            }
+
+            function trierLignesBarres(lignes, relatif) {
+                return lignes.slice().sort(function (a, b) {
+                    var scoreA = relatif ? partClasse(a) : (a.n_region || 0);
+                    var scoreB = relatif ? partClasse(b) : (b.n_region || 0);
+                    if (scoreB !== scoreA) {
+                        return scoreB - scoreA;
+                    }
+                    return (b.n_expose || 0) - (a.n_expose || 0);
+                });
+            }
+
+            function installerBoutonBarres(elementId, clef) {
+                var cible = document.getElementById(elementId);
+                if (!cible) {
+                    return;
+                }
+                var hote = cible.closest(".card-body") || cible.parentElement;
+                if (!hote) {
+                    return;
+                }
+                var idBtn = elementId + "-mode";
+                var bouton = document.getElementById(idBtn);
+                if (!bouton) {
+                    bouton = document.createElement("button");
+                    bouton.id = idBtn;
+                    bouton.type = "button";
+                    bouton.className = "btn btn-sm btn-outline-secondary mb-2";
+                    hote.insertBefore(bouton, cible);
+                }
+                var relatif = window.__expoBarresMode[clef] === "relatif";
+                bouton.textContent = relatif
+                    ? "Voir en effectifs cumules"
+                    : "Voir en % normalise";
+                bouton.onclick = function () {
+                    window.__expoBarresMode[clef] = relatif
+                        ? "effectif"
+                        : "relatif";
+                    if (
+                        window.__expoData
+                        && window.dash_clientside.exposition.dessiner
+                    ) {
+                        window.dash_clientside.exposition.dessiner(
+                            window.__expoData
+                        );
+                    }
+                };
+            }
+
+            // Effectifs ou 100 % par classe : orange = exposes de la classe.
+            function classes(elementId, titre, lignes, clef) {
+                lignes = lignes || [];
+                var relatif = window.__expoBarresMode[clef] === "relatif";
+                lignes = trierLignesBarres(lignes, relatif);
                 var graphique = init(elementId);
                 if (!graphique) {
                     return;
                 }
+                var axeX = {
+                    type: "value",
+                    min: 0,
+                    axisLabel: {hideOverlap: true},
+                };
+                if (relatif) {
+                    axeX.max = 100;
+                    axeX.axisLabel.formatter = "{value} %";
+                }
                 graphique.setOption({
                     title: {
                         text: titre,
-                        subtext: "Exposes dans la classe / effectif de la classe",
+                        subtext: relatif
+                            ? "Chaque barre = 100 % de la classe"
+                            : "Exposes dans la classe / effectif de la classe",
                         textStyle: {fontSize: 14, fontWeight: 600},
                     },
                     tooltip: {
@@ -57,17 +134,19 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                             var ligne = lignes[params[0].dataIndex];
                             return ligne.label
                                 + "<br>Exposes : " + nombre(ligne.n_expose)
+                                + " (" + pourcent(partClasse(ligne)) + ")"
                                 + "<br>Classe entiere : "
                                 + nombre(ligne.n_region);
                         },
                     },
                     legend: {top: 42},
-                    grid: {left: 168, right: 130, top: 78, bottom: 24},
-                    xAxis: {
-                        type: "value",
-                        min: 0,
-                        axisLabel: {hideOverlap: true},
+                    grid: {
+                        left: 168,
+                        right: relatif ? 96 : 130,
+                        top: 78,
+                        bottom: 24,
                     },
+                    xAxis: axeX,
                     yAxis: {
                         type: "category",
                         inverse: true,
@@ -87,7 +166,10 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                             stack: "classe",
                             itemStyle: {color: orange},
                             data: lignes.map(function (ligne) {
-                                return ligne.n_expose;
+                                if (!relatif) {
+                                    return ligne.n_expose;
+                                }
+                                return partClasse(ligne);
                             }),
                         },
                         {
@@ -96,15 +178,21 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                             stack: "classe",
                             itemStyle: {color: bleu},
                             data: lignes.map(function (ligne) {
-                                return Math.max(
-                                    ligne.n_region - ligne.n_expose, 0
-                                );
+                                if (!relatif) {
+                                    return Math.max(
+                                        ligne.n_region - ligne.n_expose, 0
+                                    );
+                                }
+                                return Math.max(100 - partClasse(ligne), 0);
                             }),
                             label: {
                                 show: true,
                                 position: "right",
                                 formatter: function (point) {
                                     var ligne = lignes[point.dataIndex];
+                                    if (relatif) {
+                                        return pourcent(partClasse(ligne));
+                                    }
                                     return "{e|" + nombre(ligne.n_expose)
                                         + "}{t| / "
                                         + nombre(ligne.n_region) + "}";
@@ -1083,17 +1171,22 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
             majIndicateurs();
             remplirSelect();
             histogramme();
-            classes("expo-age", "Age", vue.age);
+            classes("expo-age", "Age", vue.age, "age");
+            installerBoutonBarres("expo-age", "age");
             radar("expo-age-radar", "Age", vue.age);
-            classes("expo-sexe", "Sexe", vue.sexe);
+            classes("expo-sexe", "Sexe", vue.sexe, "sexe");
+            installerBoutonBarres("expo-sexe", "sexe");
             demiAnneau("expo-sexe-radar", vue.sexe);
-            classes("expo-csp", "CSP et situation", vue.csp);
+            classes("expo-csp", "CSP et situation", vue.csp, "csp");
+            installerBoutonBarres("expo-csp", "csp");
             radar("expo-csp-radar", "CSP et situation", vue.csp);
             classes(
                 "expo-combo",
                 "Combinaisons",
-                vue.combinaisons || []
+                vue.combinaisons || [],
+                "combo"
             );
+            installerBoutonBarres("expo-combo", "combo");
             radar(
                 "expo-combo-radar",
                 "Profils les plus touches",
